@@ -1,6 +1,6 @@
 id: cx.modal.TestCenter
 runtime: org.gnome.Platform
-runtime-version: '50'
+runtime-version: '51'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
@@ -24,10 +24,13 @@ finish-args:
   # Run commands on the host with flatpak-spawn for various sysext related tools,
   # systemd-run to launch apps, and more
   - --talk-name=org.freedesktop.Flatpak
+  # Watch the host's $XDG_RUNTIME_DIR/.flatpak to get notified when flatpak apps are
+  # started. That path can't be mounted into the sandbox directly since the sandbox
+  # already has a mount within that path. The only way around it is to bind-mount
+  # into a different target directory, and that is only possible via /run/host/root.
+  - --filesystem=host-root:ro
   # Install, update and remove apps in the system-wide Flatpak installation
   - --system-talk-name=org.freedesktop.Flatpak.SystemHelper
-  # Request to reboot the system after installing/removing sysexts
-  - --talk-name=org.gnome.SessionManager
   # Show the size of appdata directories, and clear them if requested
   - --filesystem=~/.var/app
 
@@ -54,8 +57,8 @@ modules:
     sources:
       - type: git
         url: https://gitlab.gnome.org/verdre/test-center.git
-        commit: d3eda372d88c9b1dfa705d0c3b5461f74b859783
-        tag: 0.3.0
+        commit: 8016389081a60a98a1f6ab586178de74c83ce732
+        tag: 1.0.0
       - generated-sources.json
       - type: shell
         commands:
@@ -107,13 +110,87 @@ modules:
         sources:
           - type: git
             url: https://github.com/flatpak/flatpak
-            commit: 5de2b58bdafde88515d9d6b9189bd1cfd3b88c46
-            tag: 1.18.0
+            commit: 7a986ba376d9e2fd8857b0afcdf5d171ef733b1f
+            tag: 1.18.6
             x-checker-data:
               type: git
               url-template: $version
               is-important: true
         modules:
+          - name: libxmlb
+            buildsystem: meson
+            config-opts:
+              - -Dstemmer=false
+              - -Dintrospection=false
+              - -Dgtkdoc=false
+            sources:
+              - type: git
+                url: https://github.com/hughsie/libxmlb.git
+                commit: 35e0ece96ae9438ccdfe9fca5f11c161e396a481
+                tag: 0.3.30
+                x-checker-data:
+                  type: anitya
+                  project-id: 179028
+                  tag-template: $version
+          - name: libyaml
+            buildsystem: autotools
+            sources:
+              - type: git
+                url: https://github.com/yaml/libyaml
+                commit: 1ebd83d894d4fc476a23977e85a2164c28aadf6b
+                tag: 0.2.7
+                x-checker-data:
+                  type: anitya
+                  project-id: 1800
+                  tag-template: $version
+          - name: check
+            buildsystem: cmake-ninja
+            cleanup:
+              - '*'
+            sources:
+              - type: git
+                url: https://github.com/libcheck/check
+                tag: 0.15.2
+                commit: 11970a7e112dfe243a2e68773f014687df2900e8
+                x-checker-data:
+                  type: git
+                  tag-pattern: ^([\d.]+)$
+          - name: libfyaml
+            buildsystem: cmake-ninja
+            config-opts:
+              - -DENABLE_NETWORK=OFF
+              - -DENABLE_LIBCLANG=OFF
+              - -DBUILD_TESTING=OFF
+            sources:
+              - type: git
+                url: https://github.com/pantoniou/libfyaml
+                tag: v0.9.6
+                commit: 1ed9bae3b1e5fc57e31a14a2ea12810fdf423473
+                x-checker-data:
+                  type: anitya
+                  project-id: 383614
+                  tag-template: v$version
+          - name: appstream
+            buildsystem: meson
+            config-opts:
+              - -Dgir=true
+              - -Dvapi=true
+              - -Ddocs=false
+              - -Dman=false
+              - -Dapidocs=false
+              - -Dstemming=false
+              - -Dblake3-support=false
+              - -Dsystemd=false
+              - -Dbash-completion=false
+            sources:
+              - type: git
+                url: https://github.com/ximion/appstream.git
+                commit: 4f00c1b4371dcdb419fbf9aa9e9665f2c6c638a6
+                tag: v1.2.3
+                x-checker-data:
+                  type: anitya
+                  project-id: 10385
+                  tag-template: v$version
           - name: python3-pyparsing
             buildsystem: simple
             cleanup:
@@ -122,14 +199,14 @@ modules:
               - pip3 install --no-index --find-links="file://${PWD}" --prefix=${FLATPAK_DEST} pyparsing
             sources:
               - type: file
-                url: https://files.pythonhosted.org/packages/f3/91/9c6ee907786a473bf81c5f53cf703ba0957b23ab84c264080fb5a450416f/pyparsing-3.3.2.tar.gz
-                sha256: c777f4d763f140633dcb6d8a3eda953bf7a214dc4eff598413c070bcdc117cbc
+                url: https://files.pythonhosted.org/packages/c7/e0/19c8f1e51bdf2c0d288cf7a626aaec489fe1f523510b9a2844bbbc36b74e/pyparsing-3.3.4.tar.gz
+                sha256: dc235457bb2f8ec8dd7c902195634c4287a65c7a8cd616570a530538299fc260
                 x-checker-data:
                   type: pypi
                   name: pyparsing
               - type: file
-                url: https://files.pythonhosted.org/packages/69/59/b6fc2188dfc7ea4f936cd12b49d707f66a1cb7a1d2c16172963534db741b/flit_core-3.12.0.tar.gz
-                sha256: 18f63100d6f94385c6ed57a72073443e1a71a4acb4339491615d0f16d6ff01b2
+                url: https://files.pythonhosted.org/packages/d3/8b/0370578a456986d6995344967a479dd5c9d4e064681550c2a9594bb58b4a/flit_core-4.2.0.tar.gz
+                sha256: 84e4e4d8fdd45ba2613800a3ebc6834de26d47ec9746efc3719f94181137b460
                 x-checker-data:
                   type: pypi
                   name: flit_core
@@ -155,8 +232,8 @@ modules:
             sources:
               - type: git
                 url: https://github.com/polkit-org/polkit
-                commit: 9e4894c969eecf26a3ba762f4f7a268aa0fb3e51
-                tag: '127'
+                commit: e6373dc19975d8583568c6cd7025d03e682ca956
+                tag: '128'
                 x-checker-data:
                   type: git
                   tag-pattern: ^([\d.]+)$
@@ -178,8 +255,8 @@ modules:
                 sources:
                   - type: git
                     url: https://github.com/ostreedev/ostree
-                    tag: v2026.2
-                    commit: 4672e91445451660eaa4405630692ade1b48c914
+                    tag: v2026.7
+                    commit: 882a60eade8ede3e2978b7e7bf914c6fb6869ddc
                     x-checker-data:
                       type: anitya
                       project-id: 10899
